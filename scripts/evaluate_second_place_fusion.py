@@ -41,7 +41,7 @@ def main():
     result = {'status': 'running', 'scope': 'fixed-five-fold development complementarity screening; weights fixed in code, no optimal selection',
         'own_weights': WEIGHTS, 'orders': ORDERS, 'folds_sha256': manifest.fingerprint,
         'source_sha256': {}, 'scenarios': {},
-        'protocol': 'Same sequence IDs and missing scenarios. Joint lift preserves second-place conditional orientation/initial-behavior distribution within each gesture. Marginal decision control reported separately. Truth used only for final metric/diagnostic, never fusion or history. All preset weights/orders reported; no per-fold selection.',
+        'protocol': 'Same sequence IDs and missing scenarios. Fusion preserves the baseline distribution of orientation and initial behavior within each gesture. Marginal decision control reported separately. Truth used only for final metric/diagnostic, never fusion or history. All preset weights/orders reported; no per-fold selection.',
         'training_change': False, 'online_competition_score': None}
     output.mkdir(parents=True)
     try:

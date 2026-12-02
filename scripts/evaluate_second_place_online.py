@@ -66,7 +66,7 @@ def main():
         'orders': list(ORDERS), 'scenarios': list(SCENARIOS), 'jobs': [], 'controls': [],
         'runtime': {'torch': str(torch.__version__), 'device': 'cpu', 'threads': args.threads},
         'code_sha256': {str(p.relative_to(ROOT)): sha(p) for p in [Path(__file__), ROOT / 'src/cmi_project/second_place_online.py']},
-        'protocol': 'Source test.py single actual-length inference. Same-subject arrived-only model/buffer/RNG state;32-sample fresh Adam5e-5 and trainBN. Subject isolation is an explicit upstream adaptation. No annotation inputs or future rows; immutable returned decisions; fresh fold/scenario/order/mode state.',
+        'protocol': 'Evaluate one sequence at its recorded length. Each participant has separate model weights, buffers and random state. Adapt in batches of 32 with a fresh Adam optimizer (learning rate 5e-5) and batch normalization in training mode. Use only sensors received so far. Keep earlier predictions fixed and reset the state for each fold, scenario, order and mode.',
         'checkpoint_hashes': {}, 'online_competition_score': None}
     current = None
     try:
@@ -154,7 +154,7 @@ def main():
             del models
             gc.collect()
         result['evaluation'] = {scenario: {key: evaluate_oof_frames(manifest, by_fold, out / scenario / key / 'evaluation', experiment_name=f'{args.name}_{scenario}_{key}') for key, by_fold in value.items()} for scenario, value in frames.items()}
-        result.update(status='verified', scope='full fixed five-fold8151 matched CPU single-sequence OOF; base architecture; not author original tenfold ensemble', seconds=time.perf_counter() - started)
+        result.update(status='verified', scope='Five-fold comparison of the baseline and online adaptation on 8,151 held-out sequences, evaluated individually on CPU.', seconds=time.perf_counter() - started)
         features._mmap.close()
     except Exception as error:
         result.update(status='failed', current_job=current, seconds=time.perf_counter() - started, error=repr(error), traceback=traceback.format_exc())

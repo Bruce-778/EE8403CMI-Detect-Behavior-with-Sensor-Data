@@ -1,4 +1,4 @@
-"""Train pinned second-place architectures on the immutable project folds."""
+"""Train baseline models on the fixed participant folds."""
 import argparse
 import hashlib
 import json
@@ -58,8 +58,8 @@ def make_predictions(model, dataset, reference, device, batch_size):
 def prediction_frame(metadata, logits, labels, fingerprint):
     probability = torch.softmax(torch.from_numpy(logits), dim=1).numpy()
     collapsed = collapse_probabilities(probability, labels)
-    # Upstream inference chooses argmax JOINT class then maps to gesture.
-    # Marginal 18D probabilities are exported for analysis, not used to change it.
+    # Predict the gesture of the highest-scoring joint class.
+    # Export the 18 marginal gesture probabilities for analysis.
     frame = pd.DataFrame({'sequence_id': metadata.sequence_id.to_numpy(),
         'predicted_gesture': [labels[i][1] for i in logits.argmax(axis=1)],
         'folds_sha256': fingerprint})
@@ -92,7 +92,7 @@ def train_one(args, fold, architecture, variant, cache, reference, manifest, met
     loader = DataLoader(training_ds, batch_size=args.batch_size, shuffle=True, drop_last=True,
                         num_workers=0, collate_fn=reference.collate_fn)
     if not len(loader):
-        raise ValueError('Insufficient training sequences for the published batch size.')
+        raise ValueError('Too few training sequences for the configured batch size.')
     optimizer = torch.optim.Adam(model.parameters(), lr=.001, weight_decay=.0001)
     total = len(loader) * args.epochs
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: schedule_factor(step, total))
@@ -111,7 +111,7 @@ def train_one(args, fold, architecture, variant, cache, reference, manifest, met
                         'special-subject correction applied once', 'plain PyTorch training, no external logger'],
         'prediction_rule': 'argmax joint logits -> gesture; marginal gesture probabilities are diagnostic only'}
     dump(output / 'provenance.json', provenance)
-    print(f'SECOND PLACE {architecture}/{variant} fold {fold}: {len(train_indices)} train/{len(val_indices)} val, {len(labels)} classes, {sum(p.numel() for p in model.parameters()):,} parameters', flush=True)
+    print(f'Baseline {architecture}/{variant} fold {fold}: {len(train_indices)} train/{len(val_indices)} val, {len(labels)} classes, {sum(p.numel() for p in model.parameters()):,} parameters', flush=True)
     for epoch in range(1, args.epochs + 1):
         start = time.perf_counter()
         model.train()
@@ -191,7 +191,7 @@ def main():
     parser.add_argument('--batch-size', type=int, default=32)
     args = parser.parse_args()
     if args.device == 'cuda' and not torch.cuda.is_available():
-        raise RuntimeError('CUDA GPU unavailable; do not pretend CPU is the GPU reproduction.')
+        raise RuntimeError('CUDA was requested but is unavailable.')
     if len(set(args.folds)) != len(args.folds) or set(args.folds) - set(range(5)) or args.epochs < 1 or args.batch_size < 2:
         raise ValueError('Invalid fold/budget selection.')
     args.output = args.output.resolve()

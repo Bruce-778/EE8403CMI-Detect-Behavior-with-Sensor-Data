@@ -71,7 +71,7 @@ def main():
         raise ValueError('Use a fresh plain experiment name.')
     result = {'status': 'started', 'scope': 'CPU feasibility pilot only; no CV score', 'fold': 0,
         'orders': [42], 'scenario': 'observed', 'runtime': {'torch': str(torch.__version__), 'threads': args.threads},
-        'protocol': 'Only same-subject arrived sensors/pseudo decisions. Fresh Adam5e-5 at32; BN train. No validation gesture/orientation/phase in inference/update. Subject-isolated model/buffer/RNG differs from upstream global buffers.'}
+        'protocol': 'Use sensors and pseudo-labels received so far for each participant. Adapt in batches of 32 with a fresh Adam optimizer (learning rate 5e-5) and batch normalization in training mode. Keep separate weights, buffers and random state for each participant.'}
     started = time.perf_counter()
     try:
         torch.set_num_threads(args.threads)

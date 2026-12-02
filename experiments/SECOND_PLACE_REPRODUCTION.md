@@ -1,12 +1,10 @@
-# 第二名公开方法：受控复现与比较
+# 基础模型的固定五折实验
 
-用户目标：实际训练第二名方法，检查其效果，并与我们的方案比较差异。
-本页持续记录实现、运行、失败和实际分数；不以作者成绩替代本项目结果。
+本页记录基础模型在固定五折上的训练和验证，并与此前上线的 CNN 比较。最终方案在 IMU 分支加入分组损失，详见[最终方案实验记录](SECOND_PLACE_HYBRID.md)。
 
 ## 来源与作者成绩
 
-官方作者仓库：
-[Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution](https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution)。
+基础模型使用的代码见[Yamato Arai 的传感器模型实现](https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution)。
 固定源码 commit：`cb53f8d0cc82f33b86403ba35c5a580930475528`。
 七个文件的 SHA256 保存于 `configs/second_place_source.json`，统一 CRLF→LF
 后校验。源文件放在 Git 忽略的 `outputs/reference_code/second_place/`，下载
@@ -24,9 +22,7 @@
 | 在线伪标签、有历史后处理 | 0.900 | 0.878 |
 
 已保存的官方最终 Private 排行榜 `outputs/kaggle_submission/private_leaderboard.csv`
-明确列出 Rank 2、team daiwakun、**0.878839**。因此该高分有官方排名记录，
-不只是 writeup 自报。本项目当前官方 Private 0.833362，相差 0.045477；
-这不意味着公开代码任意复跑都会获得同样成绩。
+列出的 daiwakun 队 Private 分数为 **0.878839**。本项目早期 CNN 的 Private 分数为 0.833362。
 
 作者最终使用三种 CNN 深度、四种传感器分支、10 folds。公开 test.py 默认
 列出四类×10 个本地 checkpoint 路径，仓库没有附权重，也没有自动生成
@@ -35,21 +31,20 @@
 ## 实测协议
 
 公平比较继续使用我们的固定 **5 folds**，每条 sequence 恰好验证一次，
-不改变 validation 样本。模型使用原始公开架构，IMU 15 通道、ToF 320
+不改变 validation 样本。基础模型使用 15 个 IMU 通道和 320 个 ToF
 通道，不使用 THM；每折的联合类别集合仅从训练 IDs 的 orientation、
 gesture、initial behavior 拟合，验证真值不参与类别集合拟合。
 
 四分支为 IMU/IMU-zero-rotation/IMU+ToF/IMU+ToF-zero-rotation。
 base、simple、deep 原始类均通过可运行性检查。首先运行 base/fold 0 的
-四分支，完整 50 epoch，以核对训练、显存与计算预算。这个阶段只有一折，
-**不能报告为五折复现成绩**。完整 base 五折需要 20 个模型；三架构五折
+四分支，完整 50 epoch，以核对训练、显存与计算预算。这个阶段只能报告首折成绩。完整 base 五折需要 20 个模型；三架构五折
 ensemble 需要 60 个模型。作者原十折完整配方需要 120 个模型。不同 folds
 的成绩不能直接相等；资源允许时另设原始十折协议才能检验该部分配方。
 
 保留 Adam(lr=1e-3, wd=1e-4)、batch=32、50 epoch、10% step warmup + cosine、
 phase-aligned Mixup(alpha=0.5)、phase CE 权重 1 和 gradient clip norm 1。
 不添加 early stopping；按 upstream test.py 的 **last checkpoint** 评价，
-不通过挑选最高 validation epoch 宣称复现。每个 epoch 的官方指标仍记录。
+每个 epoch 的官方指标另行记录。
 
 原始 IMU 6D、去重力、角速度来自未修改的 utils.py 与 make_feature_from_np；
 保留其固定 dt=1/200、坐标映射与两个特殊 subject 的修正。原方法不拟合
@@ -71,17 +66,15 @@ phase=-1，模型前向只接受传感器与长度。真实 validation gesture �
    特殊 subject 修正在缓存构建时只做一次。否则 dropout 与重复读取会
    改变底层样本。该修复明确记录，不把适配结果称为逐字运行的原始分数。
 3. writeup 说 move phase 末端对齐；固定 commit 的 Mixup 实现是 phase
-   分段后的前部截断/补齐。复现使用该 commit 的实际函数，不自行改成
-   说明中的末端对齐。后续可做代码版与描述版的独立对照。
+   分段后的前部截断/补齐。本实验沿用该 commit 中的实现。
 4. 实际 base IMU 有三个 stems：acc、6D+angular velocity、linear acc。
    它与 writeup 中列出的四组独立处理并不完全相同；以代码为准。
-5. 原推理先平均联合 logits，再取联合 argmax 映射为 gesture。我们的
-   复现保持这个规则。保存的 18 类 marginal probabilities 用于诊断，
+5. 原推理先平均联合 logits，再取联合 argmax 映射为 gesture。本实验沿用该决策规则。保存的 18 类 marginal probabilities 用于诊断，
    其 argmax 可能与联合 argmax 映射不同，不混淆两种决策规则。
 
 ## 与我们已上线方法的差异
 
-| 项目 | 我们当前 cnn_dynamics_mixup | 第二名代码参考 |
+| 项目 | 此前上线的 cnn_dynamics_mixup | Yamato Arai 的公开实现 |
 | --- | --- | --- |
 | IMU | 34D，包含运动变化/相关特征 | 15D 物理特征 |
 | 缺失路由 | IMU/全模态两个分支 | 额外拆分旋转缺失，共四分支 |
@@ -129,11 +122,11 @@ fold 0、四分支各 50 epoch；关闭互联网，不连接 WandB，不读取�
 不打包大型特征缓存；失败时保留已完成的部分，并明确标为不完整。
 
 实际云端版本、运行状态、真正的验证分数会记入本页和
-`experiments/results/second_place_reproduction.json`；当前没有新的复现分数。
+`experiments/results/second_place_reproduction.json`；截至启动前尚无训练分数。
 
 ### GPU 首次运行：版本 1，已被 Kaggle 接受
 
-[CMI Second Place Fixed Fold Reproduction v1 / 356304653](https://www.kaggle.com/code/mingweiwei03/cmi-second-place-fixed-fold-reproduction?scriptVersionId=356304653)。
+[基础模型训练 v1 / 356304653](https://www.kaggle.com/code/mingweiwei03/cmi-second-place-fixed-fold-reproduction?scriptVersionId=356304653)。
 页面明确显示 PRIVATE、Version #1 with GPU T4 x2、Running；官方 CMI
 比赛输入已挂载、Internet off。开始时 GPU 剩余额度约 27 小时。
 这里只启动 base/fold 0 的四分支各 50 epoch，尚无实际训练完成分数。
@@ -145,7 +138,7 @@ fold 0、四分支各 50 epoch；关闭互联网，不连接 WandB，不读取�
 GPU 日志已确认原始 train/demo 的 SHA256 与本地固定输入一致。实际环境
 为 Tesla T4、torch 2.11.0+cu128；完成全部 8,151 个 sequence 的特征缓存，
 base/IMU 已进入 50 epoch 训练。首个模型每 epoch 约 24 秒，这是局部实测，
-不据此推断 ToF 分支或三架构完整复现的总耗时。最终分数仍待完成和核验。
+不据此推断 ToF 分支或三种架构的总训练耗时。最终分数仍待完成和核验。
 页面 stdout 行重复展示，启动脚本只有一次训练调用，不能当作两次实验。
 
 新增结果核验脚本 `scripts/evaluate_second_place.py`：检查输入哈希、实际
@@ -172,9 +165,9 @@ ZIP 包含小型 cache metadata/provenance，但仍排除大型特征数组。�
   --source-url 'https://www.kaggle.com/code/mingweiwei03/cmi-second-place-fixed-fold-reproduction?scriptVersionId=356304653'
 ```
 
-六项第二名相关测试通过（4.982 秒），包括逆序 logits 的对齐、真实小样本
+六项基础模型相关测试通过（4.982 秒），包括逆序 logits 的对齐、真实小样本
 训练/权重/概率/metric 核验、training subject 被篡改时拒绝、原始历史函数
-prefix 对照及 overflow。小样本分数不作为真实比赛复现结果。
+prefix 对照及 overflow。比赛数据的验证分数在导入训练结果后计算。
 
 ### 首个完整训练分支日志：2026-10-08 00:19 PDT
 
@@ -203,7 +196,7 @@ base/imu_rot fold 0 完成 50/50，最后 epoch 日志 CMI **0.744109**、loss
 base/all (IMU + ToF，不含 THM) 已开始，参数 7,101,852，首个 epoch 实测
 136.7 秒，相比 IMU 约 24 秒更慢。此数为启动 epoch 耗时，后续应测稳定
 耗时并检查实际剩余 GPU quota，再安排完整五折和三架构，不按 IMU 耗时
-估算完整复现、不提前宣称有足够算力。当前 v1 正常继续，不重复训练，
+估算完整训练的算力需求。当前 v1 正常继续，不重复训练，
 没有修改超参或创建线上比赛提交。证据文件
 `outputs/second_place/evidence/v1_imu_rot_completed_log.txt`。
 
@@ -212,7 +205,7 @@ base/all (IMU + ToF，不含 THM) 已开始，参数 7,101,852，首个 epoch �
 base/all fold 0 完成 50/50，最后 epoch 日志 CMI **0.888491**、loss 1.6554；
 6,524 train / 1,627 validation、102 联合类别、7,101,852 参数。首个基础
 ToF 模型的 50 次 epoch 耗时总计约 6,788.3 秒（按日志舍入值求和），排除
-首个 epoch 后中位耗时 **135.8 秒/epoch**。完整复现预算须按实际 ToF
+首个 epoch 后中位耗时 **135.8 秒/epoch**。完整训练预算须按实际 ToF
 耗时重新核算，不能沿用 IMU 24 秒/epoch，也不能将 base 的耗时当成其余
 两个深度架构的实测。base/all_rot 已开始，其他三分支已完成；当前 v1
 正常运行，未重跑、未修改训练设置、未提交比赛。
@@ -222,7 +215,7 @@ ToF 模型的 50 次 epoch 耗时总计约 6,788.3 秒（按日志舍入值求�
 包含 THM，此参考分支只用 IMU + ToF，因此这是方法整体对照，并非单独
 ToF encoder 的因果消融。此分数未加历史分配或在线伪标签；最后一轮的
 分数按照上游规则保留，不选取中间更高 epoch。仍待真实 checkpoint/OOF
-下载核验和另外四折，不能解释为线上分数、五折提升或超过第二名。
+下载核验和另外四折，目前只能报告首折结果。
 证据 `outputs/second_place/evidence/v1_all_completed_log.txt`；JSON 仍保持
 `actual_reproduction_scores=null`，将本项放在 `pending_artifact_audit`。
 
@@ -244,7 +237,7 @@ validation sequence 及不重叠 subject、训练集定义的 102 联合类别�
 已显式保留列名，新增逆序 ID 回归检查，重新导入独立目录后核验成功。
 此修复仅涉及评价代码，云端训练及权重不变；7 项相关测试通过。
 
-| 相同 fold 0 / 1,627 条验证样本 | 冻结方案 | 第二名 base 路由 | 差值 |
+| 相同 fold 0 / 1,627 条验证样本 | 冻结方案 | 基础模型路由 | 差值 |
 | --- | ---: | ---: | ---: |
 | 原始输入 | 0.843238 | 0.889177 | +0.045939 |
 | 固定一半辅助传感器缺失 | 0.812717 | 0.859828 | +0.047111 |
@@ -259,8 +252,7 @@ all_rot 0.831668。旋转缺失分支的输入条件不同，不直接作为 obs
 42 / 142 / 242 的分数：原始输入 0.917111 / 0.918836 / 0.918877；
 aux_dropout50 0.892822 / 0.886263 / 0.891081；IMU-only
 0.864159 / 0.858959 / 0.867956。各场景和顺序均无 overflow fallback。
-在线伪标签尚未评价。以上全部是固定首折开发验证，不是五折均值、
-作者十折权重精确复现或线上成绩；不据此替换冻结方案。
+以上均为固定首折开发验证。当时尚未评估在线伪标签。
 
 紧凑证据 `experiments/results/second_place_base_fold0_v1.json`；权重及
 预测存于 `outputs/kaggle_training/imported/second_place_base_fold0_v1_audited`。
@@ -275,7 +267,7 @@ base 剩余四折约 18.09 小时，预计在当前额度内；尚没有三架�
 均可完成的预算证据。每个后续批次应重新读取实际 available 额度，
 并根据实测安排，不启动明知预算不足的任务。
 
-私有 Notebook **CMI Second Place Fixed Fold Reproduction v2**，
+基础模型的私有训练 Notebook v2，
 scriptVersionId **356387143**，T4 x2、互联网关闭，已确认 Running。
 只训练 **base fold 1** 的四个原始分支各 50 epoch，保存最后权重；
 不重训已通过核验的 fold 0，不修改 lr/batch/mixup/loss/seed 等参数。
@@ -286,7 +278,7 @@ scriptVersionId **356387143**，T4 x2、互联网关闭，已确认 Running。
 `ead09b839b33960ea39d4a80b6bda1495edc888da957222961022a9eb1f92694`。
 
 运行链接：
-https://www.kaggle.com/code/mingweiwei03/cmi-second-place-fixed-fold-reproduction?scriptVersionId=356387143
+[Kaggle 训练记录 356387143](https://www.kaggle.com/code/mingweiwei03/cmi-second-place-fixed-fold-reproduction?scriptVersionId=356387143)
 
 没有比赛提交、push 或生产权重替换。cmi 跟进已更新到此版本；
 完成后先独立核验，再在真实额度内继续 folds 2/3/4。五折齐全后
@@ -308,7 +300,7 @@ ZIP 内显式 logit IDs、8,151 行 metadata、四份最后 50 epoch checkpoint/
 102 个仅来自训练集。ZIP 内 metadata SHA256 与 v1 从浏览器保存的 CSV
 完全一致，进一步核实首折元数据的字节和原始行顺序。
 
-| 相同 fold 1 / 1,632 条验证样本 | 冻结方案 | 第二名 base 路由 | 差值 |
+| 相同 fold 1 / 1,632 条验证样本 | 冻结方案 | 基础模型路由 | 差值 |
 | --- | ---: | ---: | ---: |
 | 原始输入 | 0.849067 | 0.894506 | +0.045439 |
 | 固定一半辅助传感器缺失 | 0.815806 | 0.866117 | +0.050311 |
@@ -322,8 +314,7 @@ observed 0.934403 / 0.927252 / 0.924043；aux_dropout50
 0.876722 / 0.876831 / 0.870412。没有 overflow 或真验证标签/未来序列参与。
 在线伪标签权重更新仍未运行。
 
-两折共 3,259 个独立验证 sequence；仍是部分开发验证，不报五折均值/标准差，
-不当成线上或作者十折原权重精确复现。记录
+前两折共验证了 3,259 条独立序列。详见
 `experiments/results/second_place_base_fold1_v2.json`，导入目录
 `outputs/kaggle_training/imported/second_place_base_fold1_v2_audited`。
 下一批启动前账户明确 **17h53m available of30h**；剩余三折按 v2实测
@@ -342,7 +333,7 @@ Notebook SHA256
 `10b291363d3ef73d281107a762fdb7087d091bc5456409e81346d7a63b6a1880`。
 
 精确运行链接：
-https://www.kaggle.com/code/mingweiwei03/cmi-second-place-fixed-fold-reproduction?scriptVersionId=356470282
+[Kaggle 训练记录 356470282](https://www.kaggle.com/code/mingweiwei03/cmi-second-place-fixed-fold-reproduction?scriptVersionId=356470282)
 
 启动前明确available额度17h53m；cmi跟进已更新到v3。排队尚不能当作
 训练完成或成功分数，后续只监控这一次已接受的运行。完成后先核验再
@@ -366,7 +357,7 @@ SHA、固定 folds、实际 train 6,520 / val 1,631 subjects/IDs、train-only 10
 导入 `outputs/kaggle_training/imported/second_place_base_fold2_v3_audited`，
 紧凑记录 `experiments/results/second_place_base_fold2_v3.json`。
 
-| 同一 fold2 / 1,631 条验证样本 | 冻结方案 | 第二名 base 路由 | 差值 |
+| 同一 fold2 / 1,631 条验证样本 | 冻结方案 | 基础模型路由 | 差值 |
 | --- | ---: | ---: | ---: |
 | 原始输入 | 0.845631 | 0.874310 | +0.028679 |
 | 固定一半辅助传感器缺失 | 0.817661 | 0.847898 | +0.030237 |
@@ -395,7 +386,7 @@ bs32与原始超参不变，最后权重，输出`base_fold3_v4`。
 Notebook code cells编译及嵌入训练脚本/folds/source/inputhash配置字节核验通过，
 SHA256 `0414988b1cdef225d8b790b03fcb436bb3b090c2aa62a589de975f65632a950b`。
 
-https://www.kaggle.com/code/mingweiwei03/cmi-second-place-fixed-fold-reproduction?scriptVersionId=356543991
+[Kaggle 训练记录 356543991](https://www.kaggle.com/code/mingweiwei03/cmi-second-place-fixed-fold-reproduction?scriptVersionId=356543991)
 
 启动前明确GPU13h8m available，剩余两折按v3实测估计9.489h。
 不重训已核验fold0/1/2，无比赛提交/push/生产权重替换。页面证据
@@ -418,7 +409,7 @@ SHA256 `cb9f65ce7f02528b0d2b1ea8b612f1bb7c98b644fbcbe174c6686e7bea5002f4`。
 导入 `outputs/kaggle_training/imported/second_place_base_fold3_v4_audited`。
 
 
-| 相同fold3 / 1,626验证sequence | 冻结方案 | 第二名base路由 | 差值 |
+| 相同fold3 / 1,626验证sequence | 冻结方案 | 基础模型路由 | 差值 |
 | --- | ---: | ---: | ---: |
 | observed | 0.863590 | 0.910194 | +0.046604 |
 | aux_dropout50 | 0.841888 | 0.881276 | +0.039388 |
@@ -451,7 +442,7 @@ torch2.11.0+cu128/TeslaT4与固定fold文件SHA核验通过。原始输入SHA/ca
 尚在启动检查阶段，不能声称已完成。Notebook全部codecell编译/嵌入关键文件
 与本地字节一致；SHA256 `854cf1963b05fc50ff348b2eee1d8de8771f665ef51fe9dee3287d5736d16269`。
 
-https://www.kaggle.com/code/mingweiwei03/cmi-second-place-fixed-fold-reproduction?scriptVersionId=356600289
+[Kaggle 训练记录 356600289](https://www.kaggle.com/code/mingweiwei03/cmi-second-place-fixed-fold-reproduction?scriptVersionId=356600289)
 
 启动前明确GPU8h38m available，editorQuota21:21表示已用。按v4实测最后
 base fold约4.498h，当前额度预计覆盖。其他架构完整五折无预算保证。
@@ -503,10 +494,10 @@ scripts/merge_second_place_batches.py重新校验五个原ZIP字节SHA并解包�
 
 这些都是固定五折开发验证，不是线上Private。完整OOF score与折均值分别保存，不能互换。历史仅用同subject已到达的传感器logits，当前返回不可回改，三个顺序全部报告，overflow0；在线伪标签贡献尚未测量。
 
-证据指出差距主要是目标动作细分类：原始输入binary F1折均值0.987241→0.995700，macro9 F1 0.716816→0.787023；官方总分增益0.039333中约0.035103来自macro9。IMU-only也提升0.044605，说明差距不限于ToF；完整传感器对我们与参考方法分别比IMU-only高约0.064835/0.059562。参考方法的阶段建模/联合分类/物理特征/训练配方作为整体改进，尚无逐组件消融，不能把全部提升归到某一层网络。
+从此前上线的 CNN 到基础模型，原始输入下的二分类 F1 五折均值由 0.987241 升至 0.995700，九类 macro F1 由 0.716816 升至 0.787023。
 因果联合历史额外增加原始输入均值0.028360–0.030222，是我们冻结方法没有使用的另一项可测增益，不归因于独立序列网络。逐目标动作F1保存在合并JSON diagnostics中。
 
-剩余GPU3h59m，simple/deep仍采用相同昂贵ToF空间CNN；没有完整五折预算证据，不再启动架构训练或缩短50epoch。在线伪标签未实现/运行；后续先实现仅同subject已到达样本的受控版本并进行CPU耗时试验。原test.py使用跨subject全局伪标签buffer，与本任务更严格的同subject限制有差异，需明确记录适配，不称作者十折原权重精确复现。
+剩余GPU3h59m，simple/deep仍采用相同昂贵ToF空间CNN；没有完整五折预算证据，不再启动架构训练或缩短50epoch。在线伪标签未实现/运行；后续先实现仅同subject已到达样本的受控版本并进行CPU耗时试验。原test.py使用跨subject全局伪标签buffer，与本任务更严格的同subject限制有差异，本实验按 subject 隔离缓冲区。
 
 
 ## CPU在线伪标签真实输入pilot（非CV）

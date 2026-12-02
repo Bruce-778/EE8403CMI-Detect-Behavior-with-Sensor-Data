@@ -1,15 +1,5 @@
-# Pinned second-place source
+# Model code credits
 
-Author repository: https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution
+The sensor models, feature functions and phase-wise Mixup implementation come from [Yamato Arai’s CMI repository at commit `cb53f8d`](https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution/tree/cb53f8d0cc82f33b86403ba35c5a580930475528). The seven files from that snapshot are listed with their SHA-256 hashes in the [source manifest](../../../../configs/second_place_source.json).
 
-Commit: `cb53f8d0cc82f33b86403ba35c5a580930475528`.
-
-The seven original files are copied unchanged from our byte-checked reference.
-`configs/second_place_source.json` records SHA256 after CRLF-to-LF normalization.
-Original author comments and README are preserved. Do not edit this snapshot to
-implement experiments; project changes belong in `second_place_hybrid.py` and
-the separate hybrid training/evaluation scripts. Full upstream train/test entry
-points are retained as source records and are not imported or executed.
-
-Our fixed-five-fold experiments are adaptations, not the author's original
-ten-fold, three-architecture ensemble or leaderboard result.
+For our five-fold experiment, we designed the IMU training objective around the two components of the CMI score. The [loss implementation](../../second_place_hybrid.py) groups the joint predictions by gesture group and by target status.

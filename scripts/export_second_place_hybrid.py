@@ -1,4 +1,4 @@
-"""Export a private offline five-fold IMU hybrid-loss notebook, without launching."""
+"""Export an offline Kaggle notebook to train the IMU branches of our method."""
 import argparse
 import base64
 import io
@@ -45,8 +45,8 @@ reference = load_reference(project / 'src/cmi_project/vendor/second_place', proj
 server = next(Path('/kaggle/input').rglob('cmi_inference_server.py'))
 data_dir = server.parent.parent
 import torch
-assert torch.cuda.is_available(), 'GPU required for the 50-epoch reproduction'
-print('PINNED UPSTREAM', reference.provenance['commit'], flush=True)
+assert torch.cuda.is_available(), 'A CUDA GPU is required for this 50-epoch training run.'
+print('SOURCE COMMIT', reference.provenance['commit'], flush=True)
 print('CUDA', torch.cuda.get_device_name(), 'torch', torch.__version__, flush=True)
 print('FIXED FOLDS', hashlib.sha256((project / 'configs/folds.csv').read_bytes()).hexdigest(), flush=True)
 print('TRAINING DATA DIRECTORY', data_dir, flush=True)
@@ -56,17 +56,17 @@ print('TRAINING DATA DIRECTORY', data_dir, flush=True)
     '--device', 'cuda', '--folds', *{[str(f) for f in args.folds]!r},
     '--architectures', *{args.architectures!r}, '--variants', 'imu', 'imu_rot', '--epochs', '50', '--batch-size', '32']
 subprocess.run(command, cwd=project, check=True)
-print('Completed requested folds; no competition submission.', flush=True)
+print('Training completed for the requested folds.', flush=True)
 '''
     notebook = {'nbformat': 4, 'nbformat_minor': 5,
         'metadata': {'kernelspec': {'display_name': 'Python 3', 'language': 'python', 'name': 'python3'}},
         'cells': [{'cell_type': 'markdown', 'metadata': {}, 'source': [
-            '# Second-place base plus our official-metric auxiliary losses\n',
-            f'Pinned official repository {source["commit"]}, copied into project. Two IMU variants, all five fixed folds, 50 epochs.\n',
-            'Single controlled change: joint CE + 0.5 official9 CE + 0.1 binary BCE; original phase CE/Mixup/Adam/schedule/last weights unchanged.\n',
-            'Original all/all_rot weights will be reused in a separate audited routed comparison. No new ToF training.\n',
-            'Train-only joint ontology; original fixed 200-frame tail/right padding/no learned scaler.\n',
-            'Cached arrays are copied before dropout; subject correction is applied once. No pseudo-label updates or online submission.\n']},
+            '# Our method\n',
+            'Train two IMU branches for 50 epochs on each of five participant folds.\n',
+            'The score measures both gesture group and target status, so we train the IMU branches to predict both.\n',
+            'Loss = joint CE + phase CE + 0.5 × nine-group CE + 0.1 × binary BCE.\n',
+            'Evaluation pairs the trained IMU branches with the baseline ToF checkpoints.\n',
+            f'Model code by Yamato Arai at commit `{source["commit"]}`.\n']},
             *[{'cell_type': 'code', 'metadata': {}, 'execution_count': None, 'outputs': [],
                'source': text.splitlines(keepends=True)} for text in [setup, training]]]}
     out = ROOT / 'outputs/second_place/notebooks'

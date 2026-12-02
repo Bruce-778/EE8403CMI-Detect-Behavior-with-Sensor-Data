@@ -1,4 +1,4 @@
-"""Fetch the exact public author's source snapshot into an ignored reference folder."""
+"""Fetch and verify the pinned model source from Yamato Arai."""
 import hashlib
 import json
 from pathlib import Path

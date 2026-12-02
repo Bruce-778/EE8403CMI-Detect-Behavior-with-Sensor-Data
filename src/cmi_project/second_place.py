@@ -1,7 +1,7 @@
-"""Pinned upstream models and training-only adapters for a controlled reproduction.
+"""Load the sensor models and prepare features and joint labels for each fold.
 
-Third-party sources remain outside tracked code. No Lightning, logger, inference
-server or upstream top-level training/test entrypoint executes on import.
+The loader checks the vendored source hashes before loading the model classes
+and the feature, Mixup and collation routines used for training.
 """
 from __future__ import annotations
 

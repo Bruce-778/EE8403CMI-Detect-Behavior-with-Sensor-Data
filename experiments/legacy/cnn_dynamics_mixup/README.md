@@ -1,10 +1,10 @@
 # 旧 cnn_dynamics_mixup 实现档案
 
-用户于 2026-10-09 指定第二名 base + 我们的 IMU 辅助损失作为主实验。
+2026 年 10 月 9 日，我们将使用 IMU 分组辅助损失的最终方案设为主实验。
 此目录保留原模型、预处理、训练、推理、后训练/表示学习、配置及测试的原始字节。
 迁移映射和每个文件的 SHA256 见 [MAIN_EXPERIMENT_MIGRATION.json](../../MAIN_EXPERIMENT_MIGRATION.json)。
 
-原项目说明保存为 [PROJECT_README.md](PROJECT_README.md)。全部逐步成功/失败记录仍在
+当时的项目说明见 [PROJECT_README.md](PROJECT_README.md)。全部逐步成功/失败记录仍在
 `experiments/` 和 `experiments/results/` 的原位置；本地数据、旧冻结权重、OOF、下载 ZIP
 和证据留在原路径。这里的旧配置及命令属于历史实验，不是当前默认入口。
 
