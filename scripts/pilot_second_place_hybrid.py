@@ -31,7 +31,7 @@ def main():
         indices = np.flatnonzero(meta.sequence_id.isin(train.sequence_id))
         if set(meta.iloc[indices].subject) & set(validation.subject): raise ValueError('Subject leakage.')
         labels = fit_joint_labels(meta, train.sequence_id)
-        result.update(source_commit=reference.provenance['commit'], folds_sha256=manifest.fingerprint,
+        result.update(folds_sha256=manifest.fingerprint,
             runtime={'torch': str(torch.__version__), 'device': 'cpu', 'threads': 2},
             train_ids=sorted(train.sequence_id), validation_ids=sorted(validation.sequence_id))
         for variant in ['imu', 'imu_rot']:

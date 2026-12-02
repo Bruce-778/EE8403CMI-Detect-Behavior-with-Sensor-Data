@@ -16,12 +16,117 @@ import zipfile
 import numpy as np
 import pandas as pd
 
-from evaluate_second_place import ROOT, dump
 from import_winner_experiments import extract_archive
-from train_second_place import VARIANTS, prediction_frame
-from cmi_project.evaluation import cmi_metrics, write_fold_predictions, _checked_predictions
+from train_second_place_hybrid import ROOT, VARIANTS, dump, prediction_frame
+from cmi_project.evaluation import PROBABILITY_COLUMNS, cmi_metrics, evaluate_oof_frames, write_fold_predictions, _checked_predictions
 from cmi_project.second_place_evaluation import check_arm, causal_decode, read_aligned_logits
 from cmi_project.validation import load_fold_manifest
+
+
+def audit_merged_archive(archive: Path, destination: Path, name: str, source_url: str):
+    record = ROOT / f'experiments/results/{name}.json'
+    if record.exists():
+        raise ValueError('Preserve prior experiment records.')
+    extract_archive(archive.resolve(), destination)
+    manifest = load_fold_manifest(ROOT / 'configs/folds.csv')
+    imported_manifest = load_fold_manifest(destination / 'configs/folds.csv')
+    expected_data = json.loads((ROOT / 'configs/data_source_hashes.json').read_text())
+    actual_data = json.loads((destination / 'data_source_check.json').read_text())
+    if (manifest.fingerprint != imported_manifest.fingerprint or actual_data.get('status') != 'verified'
+            or actual_data.get('files') != expected_data['files']):
+        raise ValueError('Training inputs/fixed folds differ from frozen local evidence.')
+    arms = sorted(destination.glob('outputs/second_place/*/*/*/fold_*/provenance.json'))
+    if not arms:
+        raise ValueError('No reference training artifacts found.')
+    run = arms[0].parents[3]
+    if any(p.parents[3] != run for p in arms):
+        raise ValueError('Archive must contain exactly one experiment root.')
+    metadata_path = run / 'cache/metadata.csv'
+    metadata = pd.read_csv(metadata_path)
+    if not metadata.sequence_id.is_unique or set(metadata.sequence_id) != set(manifest.table.sequence_id):
+        raise ValueError('Cache metadata does not cover the fixed sequence index.')
+    aligned = metadata.set_index('sequence_id').loc[manifest.table.sequence_id]
+    if any(not np.array_equal(aligned[k], manifest.table[k]) for k in ('subject', 'gesture', 'fold')):
+        raise ValueError('Cache metadata disagrees with fixed folds.')
+    result = {'status': 'verified', 'source_url': source_url,
+        'archive_sha256': sha(archive),
+        'metadata_sha256': sha(metadata_path),
+        'folds_sha256': manifest.fingerprint,
+        'training_inputs': actual_data['files'], 'arms': [], 'scenarios': {},
+        'orders': [42, 142, 242], 'online_score': None,
+        'protocol': 'Independent sequence baseline; causal joint history reported separately. No pseudo-label weight updates.'}
+    audited = {}
+    for path in arms:
+        metrics, ids, logits, labels = check_arm(path.parent, manifest, metadata)
+        key = (metrics['architecture'], metrics['variant'], metrics['fold'])
+        if key in audited or path.parent != run / key[0] / key[1] / f'fold_{key[2]}':
+            raise ValueError('Duplicate or misplaced arm evidence.')
+        audited[key] = (ids, logits, labels)
+        result['arms'].append(metrics)
+    folds = sorted({k[2] for k in audited})
+    architectures = sorted({k[0] for k in audited})
+    if any((a, v, f) not in audited for a in architectures for v in VARIANTS for f in folds):
+        raise ValueError('Requested folds must finish all four sensor variants before routed comparison.')
+    result.update(folds=folds, architectures=architectures,
+        scope='full fixed five-fold development OOF' if folds == list(range(5)) else 'partial held-out folds; not five-fold CV')
+    for scenario in ('observed', 'aux_dropout50', 'imu_only'):
+        baseline, candidate, history, rows = {}, {}, {seed: {} for seed in result['orders']}, []
+        for fold in folds:
+            ids, first, labels = audited[(architectures[0], 'imu', fold)]
+            meta = metadata.set_index('sequence_id').loc[ids].reset_index(names='sequence_id')
+            drop = np.array([scenario == 'imu_only' or (scenario == 'aux_dropout50' and
+                int(hashlib.sha256(str(sid).encode()).hexdigest()[:8], 16) % 2 == 0) for sid in ids])
+            full = ~meta.tof_missing.to_numpy() & ~drop
+            rot = meta.rotation_missing.to_numpy()
+            logit_list = []
+            for arch in architectures:
+                combined = np.zeros_like(first)
+                for variant, (use_full, missing_rot) in VARIANTS.items():
+                    arm_ids, arm_logits, arm_labels = audited[(arch, variant, fold)]
+                    if arm_labels != labels:
+                        raise ValueError('Ensemble joint ontology mismatch.')
+                    mask = (full == use_full) & (rot == missing_rot)
+                    combined[mask] = arm_logits[arm_ids.get_indexer(ids)][mask]
+                logit_list.append(combined)
+            logits = np.mean(logit_list, axis=0)
+            saved_dir = run / 'routed' / scenario / f'fold_{fold}'
+            saved_ids, saved_logits = read_aligned_logits(saved_dir, metadata, fold)
+            if not np.allclose(logits, saved_logits[saved_ids.get_indexer(ids)], atol=1e-6, rtol=0):
+                raise ValueError('Saved routing differs from the audited model branches.')
+            frame = prediction_frame(meta, logits, labels, manifest.fingerprint)
+            candidate[fold] = _checked_predictions(manifest, fold, frame, require_fingerprint=True)
+            saved = _checked_predictions(manifest, fold, pd.read_csv(saved_dir / 'predictions.csv'), require_fingerprint=True)
+            if (not np.array_equal(candidate[fold].predicted_gesture, saved.predicted_gesture)
+                    or not np.allclose(candidate[fold][PROBABILITY_COLUMNS], saved[PROBABILITY_COLUMNS], atol=1e-6, rtol=0)):
+                raise ValueError('Saved routed predictions differ from reconstructed decisions.')
+            old = pd.read_csv(ROOT / f'outputs/winner_comparison/candidate/routed/{scenario}/oof_predictions.csv')
+            baseline[fold] = _checked_predictions(manifest, fold, old[old.fold == fold], require_fingerprint=True)
+            old_metrics = cmi_metrics(baseline[fold].gesture, baseline[fold].predicted_gesture)
+            new_metrics = cmi_metrics(candidate[fold].gesture, candidate[fold].predicted_gesture)
+            saved_metrics = json.loads((saved_dir / 'metrics.json').read_text(encoding='utf-8'))
+            if any(not np.isclose(new_metrics[k], saved_metrics[k], atol=1e-12, rtol=0) for k in new_metrics):
+                raise ValueError('Reported routed metric mismatch.')
+            rows.append({'fold': fold, 'sequences': len(frame), 'old': old_metrics, 'new': new_metrics,
+                         'delta': new_metrics['score'] - old_metrics['score']})
+            write_fold_predictions(manifest, fold, frame, destination / f'comparison/{scenario}/fold_{fold}/predictions.csv')
+            for seed in result['orders']:
+                decoded, overflow = causal_decode(ids, logits, meta.set_index('sequence_id').subject,
+                                                  labels, manifest.fingerprint, seed + fold)
+                history[seed][fold] = decoded
+                path = destination / f'comparison/{scenario}/seed_{seed}/fold_{fold}'
+                write_fold_predictions(manifest, fold, decoded, path / 'predictions.csv')
+                decoded[['sequence_id', 'arrival_position']].to_csv(path / 'arrival_order.csv', index=False)
+                rows[-1].setdefault('history', {})[str(seed)] = {'overflow_fallbacks': overflow,
+                    **cmi_metrics(meta.gesture, decoded.predicted_gesture)}
+        result['scenarios'][scenario] = {'folds': rows}
+        if folds == list(range(5)):
+            for label, frames in [('old', baseline), ('new', candidate),
+                                  *[(f'history_{seed}', history[seed]) for seed in result['orders']]]:
+                result['scenarios'][scenario][label] = evaluate_oof_frames(manifest, frames,
+                    destination / f'comparison/{scenario}/{label}/evaluation', experiment_name=f'{name}_{scenario}_{label}')
+    dump(destination / 'import_check.json', result)
+    dump(record, result)
+    return result
 
 
 def sha(path):
@@ -50,8 +155,7 @@ def validate_hybrid(provenance, original):
         raise ValueError('Only the two new IMU variants are permitted.')
     for key in ('joint_labels', 'train_sequence_ids', 'train_subjects',
                 'validation_sequence_ids', 'validation_subjects', 'fold',
-                'variant', 'architecture', 'source_commit', 'source_files',
-                'folds_sha256', 'seed'):
+                'variant', 'architecture', 'folds_sha256', 'seed'):
         if provenance.get(key) != original.get(key):
             raise ValueError(f'Hybrid/original per-fold {key} differs.')
     if provenance.get('seed') != 42 + provenance['fold']:
@@ -107,14 +211,13 @@ def main():
     metadata_path = new_run / 'cache/metadata.csv'
     if sha(metadata_path) != original['metadata_sha256']:
         raise ValueError('New original-row metadata differs from complete base control.')
-    for name in ('folds.csv', 'folds.meta.json', 'second_place_source.json', 'data_source_hashes.json'):
+    for name in ('folds.csv', 'folds.meta.json', 'data_source_hashes.json'):
         if sha(extracted / 'configs' / name) != sha(ROOT / 'configs' / name):
-            raise ValueError('New fixed input/source config bytes differ.')
+            raise ValueError('New fixed input config bytes differ.')
     if read(extracted / 'data_source_check.json')['files'] != original['training_inputs']:
         raise ValueError('New raw training input bytes differ.')
     manifest = load_fold_manifest(ROOT / 'configs/folds.csv')
     metadata = pd.read_csv(metadata_path)
-    source = read(ROOT / 'configs/second_place_source.json')
     import torch
     torch.set_num_threads(2)
     audited, new_audit = {}, []
@@ -127,7 +230,7 @@ def main():
         seen.add(key)
         old_path = old_run / 'base' / key[0] / f'fold_{key[1]}'
         validate_hybrid(p, read(old_path / 'provenance.json'))
-        metrics, ids, logits, labels = check_arm(path.parent, manifest, metadata, source)
+        metrics, ids, logits, labels = check_arm(path.parent, manifest, metadata)
         audited[key] = (ids, logits, labels)
         new_audit.append(metrics)
     if seen != expected:
@@ -135,7 +238,7 @@ def main():
     # Audit original models again, including controls, before copying ToF arms.
     for variant in VARIANTS:
         for fold in range(5):
-            metrics, ids, logits, labels = check_arm(old_run / 'base' / variant / f'fold_{fold}', manifest, metadata, source)
+            metrics, ids, logits, labels = check_arm(old_run / 'base' / variant / f'fold_{fold}', manifest, metadata)
             if (variant, fold) not in audited:
                 audited[(variant, fold)] = (ids, logits, labels)
     dump(work / 'new_imu_audit.json', {'status': 'verified', 'arms': new_audit,
@@ -193,11 +296,8 @@ def main():
             if path.is_file():
                 bundle.write(path, path.relative_to(package).as_posix())
     audit_name = args.name + '_routing_audit'
-    subprocess.run([sys.executable, '-s', str(ROOT / 'scripts/evaluate_second_place.py'),
-        '--archive', str(archive), '--output-dir', str(destination), '--name', audit_name,
-        '--source-url', args.source_url], cwd=ROOT, check=True)
+    result = audit_merged_archive(archive, destination, audit_name, args.source_url)
     record_path = ROOT / f'experiments/results/{args.name}.json'
-    result = read(ROOT / f'experiments/results/{audit_name}.json')
     result['scope'] = 'Full fixed-five-fold development IMU auxiliary-loss ablation with unchanged original ToF arms'
     result['hybrid_merge_provenance'] = provenance
     result['matched_second_place_base'] = {}

@@ -1,4 +1,4 @@
-"""Project-owned additions around the unmodified, pinned second-place models."""
+"""Project-owned grouped-metric losses and model loader."""
 from pathlib import Path
 
 import torch
@@ -8,10 +8,9 @@ from .evaluation import ALL_GESTURES
 from .second_place import load_reference
 
 
-def load_project_reference(root):
-    root = Path(root)
-    return load_reference(root / 'src/cmi_project/vendor/second_place',
-                          root / 'configs/second_place_source.json')
+def load_project_reference(root=None):
+    del root
+    return load_reference()
 
 
 class JointMetricLoss(nn.Module):

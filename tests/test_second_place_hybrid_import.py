@@ -15,7 +15,7 @@ class HybridImportGuardTests(unittest.TestCase):
             'joint_labels': [['o1', 'g1', 'b1'], ['o2', 'g2', 'b2']],
             'train_sequence_ids': ['train'], 'train_subjects': ['train_subject'],
             'validation_sequence_ids': ['val'], 'validation_subjects': ['val_subject'],
-            'source_commit': 'fixed', 'source_files': {'model.py': 'fixed'}, 'folds_sha256': 'fixed'}
+            'folds_sha256': 'fixed'}
         self.new = {**self.original, 'hybrid_experiment': 'base_imu_official_group_loss_v1',
             'epochs': 50, 'batch_size': 32, 'optimizer': 'Adam lr=.001 wd=.0001',
             'scheduler': '10% step warmup, cosine', 'mixup_alpha': .5, 'phase_loss_weight': 1.,

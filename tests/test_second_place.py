@@ -21,11 +21,8 @@ from cmi_project.second_place_evaluation import CausalJointAssignment, check_arm
 class SecondPlaceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        folder = ROOT / 'src/cmi_project/vendor/second_place'
-        if not folder.exists():
-            raise unittest.SkipTest('Pinned vendored upstream checkout is required')
         torch.set_num_threads(2)
-        cls.ref = load_reference(folder, ROOT / 'configs/second_place_source.json')
+        cls.ref = load_reference()
 
     def test_train_only_joint_ontology_and_marginal_probabilities(self):
         metadata = pd.DataFrame({'sequence_id': ['train1', 'train2', 'val'],
@@ -40,7 +37,7 @@ class SecondPlaceTests(unittest.TestCase):
 
     def test_anonymous_logit_index_preserves_sequence_column(self):
         sys.path.insert(0, str(ROOT / 'scripts'))
-        from train_second_place import prediction_frame
+        from train_second_place_hybrid import prediction_frame
         metadata = pd.DataFrame({'sequence_id': ['b', 'a'], 'subject': ['p', 'q'],
             'gesture': [ALL_GESTURES[0], ALL_GESTURES[1]]})
         ids = pd.Index(['a', 'b'])  # np.load IDs and v1 fallback have no index name
@@ -50,7 +47,7 @@ class SecondPlaceTests(unittest.TestCase):
         self.assertEqual(frame.sequence_id.tolist(), ['a', 'b'])
         self.assertEqual(frame.predicted_gesture.tolist(), [ALL_GESTURES[1], ALL_GESTURES[0]])
 
-    def test_all_six_upstream_architectures_forward_backward_and_annotation_isolation(self):
+    def test_all_six_architectures_forward_backward_and_annotation_isolation(self):
         for arch, names in ARCHITECTURES.items():
             for full, name in enumerate(names):
                 with self.subTest(arch=arch, full=full):
@@ -97,54 +94,58 @@ class SecondPlaceTests(unittest.TestCase):
 
     def test_real_training_checkpoint_and_held_out_prediction_pipeline(self):
         sys.path.insert(0, str(ROOT / 'scripts'))
-        from train_second_place import train_one
+        from train_second_place_hybrid import train_one
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
             cache = path / 'cache'
             cache.mkdir()
-            np.save(cache / 'features.npy', np.random.default_rng(1).normal(size=(48, 335)).astype(np.float32))
-            np.save(cache / 'phases.npy', np.tile([0, 0, 1, 1, 2, 2, 2, 2], 6))
-            np.save(cache / 'offsets.npy', np.arange(7) * 8)
-            metadata = pd.DataFrame({'sequence_id': [f's{i}' for i in range(6)],
-                'subject': [f'p{i}' for i in range(6)], 'gesture': [ALL_GESTURES[i % 2] for i in range(6)],
-                'orientation': ['up'] * 6, 'initial_behavior': ['move'] * 6, 'fold': [1, 1, 1, 1, 0, 0]})
-            metadata = metadata.iloc[[0, 1, 2, 3, 5, 4]].reset_index(drop=True)
+            n_train = len(ALL_GESTURES)
+            n_total = n_train + 2
+            np.save(cache / 'features.npy', np.random.default_rng(1).normal(size=(n_total * 8, 335)).astype(np.float32))
+            np.save(cache / 'phases.npy', np.tile([0, 0, 1, 1, 2, 2, 2, 2], n_total))
+            np.save(cache / 'offsets.npy', np.arange(n_total + 1) * 8)
+            metadata = pd.DataFrame({'sequence_id': [f's{i}' for i in range(n_total)],
+                'subject': [f'p{i}' for i in range(n_total)],
+                'gesture': [*ALL_GESTURES, ALL_GESTURES[0], ALL_GESTURES[1]],
+                'orientation': ['up'] * n_total, 'initial_behavior': ['move'] * n_total,
+                'fold': [*([1] * n_train), 0, 0]})
+            metadata = metadata.iloc[[*range(n_train), n_train + 1, n_train]].reset_index(drop=True)
             metadata.to_csv(cache / 'metadata.csv', index=False)
             manifest = SimpleNamespace(fingerprint='fixed', path=path / 'folds.csv',
                 split=lambda fold: (metadata[metadata.fold != fold], metadata[metadata.fold == fold]))
             args = SimpleNamespace(output=path / 'run', device='cpu', batch_size=2, epochs=1, folds=[0])
-            labels = fit_joint_labels(metadata, metadata.sequence_id[:4])
+            labels = fit_joint_labels(metadata, metadata.sequence_id[:n_train])
             out = train_one(args, 0, 'base', 'imu', cache, self.ref, manifest, metadata, labels)
             predictions = pd.read_csv(out / 'predictions.csv')
-            self.assertEqual(set(predictions.sequence_id), {'s4', 's5'})
+            self.assertEqual(set(predictions.sequence_id), {f's{n_train}', f's{n_train + 1}'})
             checkpoint = torch.load(out / 'last.pt', weights_only=True, map_location='cpu')
             self.assertEqual(checkpoint['epoch'], 1)
             self.assertFalse(set(checkpoint['provenance']['train_subjects']) & set(checkpoint['provenance']['validation_subjects']))
             self.assertEqual(json.loads((out / 'metrics.json').read_text())['validation_sequences'], 2)
-            report, ids, logits, _ = check_arm(out, manifest, metadata, self.ref.provenance, epochs=1)
-            self.assertEqual(ids.tolist(), ['s5', 's4'])  # logits are not sorted prediction CSV rows!
+            report, ids, logits, _ = check_arm(out, manifest, metadata, epochs=1)
+            self.assertEqual(ids.tolist(), [f's{n_train + 1}', f's{n_train}'])  # logits are not sorted prediction CSV rows!
             self.assertEqual(report['sequences'], 2)
             (out / 'joint_sequence_ids.npy').unlink()
             legacy_ids, legacy_logits = read_aligned_logits(out, metadata, 0)
             self.assertEqual(legacy_ids.tolist(), ids.tolist())
             np.testing.assert_array_equal(legacy_logits, logits)
             provenance = json.loads((out / 'provenance.json').read_text())
-            provenance['train_subjects'].append('p5')
+            provenance['train_subjects'].append(f'p{n_train + 1}')
             (out / 'provenance.json').write_text(json.dumps(provenance))
             with self.assertRaisesRegex(ValueError, 'train_subjects'):
-                check_arm(out, manifest, metadata, self.ref.provenance, epochs=1)
+                check_arm(out, manifest, metadata, epochs=1)
 
-    def test_causal_joint_history_matches_upstream_prefixes_and_preserves_returned_decisions(self):
-        import ast
+    def test_causal_joint_history_matches_prefix_hungarian_and_preserves_returned_decisions(self):
         from scipy.optimize import linear_sum_assignment
-        tree = ast.parse((ROOT / 'src/cmi_project/vendor/second_place/test.py').read_text(encoding='utf-8'))
-        node = next(x for x in tree.body if isinstance(x, ast.FunctionDef) and x.name == 'solve_capacity1_with_hungarian')
-        namespace = {'np': np, 'linear_sum_assignment': linear_sum_assignment}
-        exec(compile(ast.Module(body=[node], type_ignores=[]), '<verified reference decoder>', 'exec'), namespace)
+
+        def reference_hungarian_last(prefix):
+            rows, cols = linear_sum_assignment(prefix.max() - prefix)
+            return int(cols[rows == len(prefix) - 1][0])
+
         scores = np.random.default_rng(5).normal(size=(8, 8))
         decoder = CausalJointAssignment(8)
         for i, vector in enumerate(scores):
-            self.assertEqual(decoder.predict_one('subject', vector), namespace[node.name](scores[:i + 1]))
+            self.assertEqual(decoder.predict_one('subject', vector), reference_hungarian_last(scores[:i + 1]))
         self.assertEqual(decoder.predict_one('subject', np.arange(8)), 7)
         self.assertEqual(decoder.overflow, 1)
         self.assertEqual(decoder.predict_one('other', np.arange(8)), 7)
@@ -155,7 +156,7 @@ class SecondPlaceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             causal.predict_one('s', [np.nan, 0])
 
-    def test_raw_cache_uses_upstream_physics_and_keeps_metadata_outside_features(self):
+    def test_raw_cache_uses_physical_features_and_keeps_metadata_outside_features(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
             row = {'sequence_id': 's', 'subject': 'p', 'orientation': 'up',

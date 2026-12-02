@@ -2,7 +2,6 @@
   "name": "second_place_base_imu_metric_loss",
   "role": "primary_research_experiment",
   "selected_by": "explicit user instruction; small CV gains, not proof of universal improvement",
-  "source_commit": "cb53f8d0cc82f33b86403ba35c5a580930475528",
   "architecture": "base",
   "folds": [
     0,

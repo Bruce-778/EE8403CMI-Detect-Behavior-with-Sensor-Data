@@ -26,9 +26,7 @@ def main():
     stream = io.BytesIO()
     files = [*sorted((ROOT / 'src/cmi_project').rglob('*.py')),
              ROOT / 'scripts/train_second_place_hybrid.py', ROOT / 'scripts/run_winner_experiments.py',
-             *[ROOT / 'configs' / name for name in ['folds.csv', 'folds.meta.json', 'second_place_source.json', 'data_source_hashes.json']]]
-    source = json.loads((ROOT / 'configs/second_place_source.json').read_text())
-    files += [ROOT / 'src/cmi_project/vendor/second_place' / name for name in ['README.md', 'UPSTREAM.md', 'requirements.txt']]
+             *[ROOT / 'configs' / name for name in ['folds.csv', 'folds.meta.json', 'data_source_hashes.json']]]
     with zipfile.ZipFile(stream, 'w', zipfile.ZIP_DEFLATED) as archive:
         for path in files:
             archive.write(path, path.relative_to(ROOT).as_posix())
@@ -41,12 +39,11 @@ with zipfile.ZipFile(io.BytesIO(base64.b64decode('{encoded}'))) as bundle:
     bundle.extractall(project)
 sys.path.insert(0, str(project / 'src'))
 from cmi_project.second_place import load_reference
-reference = load_reference(project / 'src/cmi_project/vendor/second_place', project / 'configs/second_place_source.json')
+reference = load_reference()
 server = next(Path('/kaggle/input').rglob('cmi_inference_server.py'))
 data_dir = server.parent.parent
 import torch
 assert torch.cuda.is_available(), 'GPU required for the 50-epoch reproduction'
-print('PINNED UPSTREAM', reference.provenance['commit'], flush=True)
 print('CUDA', torch.cuda.get_device_name(), 'torch', torch.__version__, flush=True)
 print('FIXED FOLDS', hashlib.sha256((project / 'configs/folds.csv').read_bytes()).hexdigest(), flush=True)
 print('TRAINING DATA DIRECTORY', data_dir, flush=True)
@@ -62,7 +59,7 @@ print('Completed requested folds; no competition submission.', flush=True)
         'metadata': {'kernelspec': {'display_name': 'Python 3', 'language': 'python', 'name': 'python3'}},
         'cells': [{'cell_type': 'markdown', 'metadata': {}, 'source': [
             '# Second-place base plus our official-metric auxiliary losses\n',
-            f'Pinned official repository {source["commit"]}, copied into project. Two IMU variants, all five fixed folds, 50 epochs.\n',
+            'Two IMU variants, all five fixed folds, 50 epochs.\n',
             'Single controlled change: joint CE + 0.5 official9 CE + 0.1 binary BCE; original phase CE/Mixup/Adam/schedule/last weights unchanged.\n',
             'Original all/all_rot weights will be reused in a separate audited routed comparison. No new ToF training.\n',
             'Train-only joint ontology; original fixed 200-frame tail/right padding/no learned scaler.\n',

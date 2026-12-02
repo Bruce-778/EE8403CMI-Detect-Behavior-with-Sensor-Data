@@ -25,7 +25,6 @@ def load_selection():
         raise ValueError('Selected audited result bytes changed.')
     result = json.loads(record_path.read_text(encoding='utf-8'))
     if (result['status'] != 'verified' or result['folds'] != list(range(5))
-            or result['source_commit'] != selected['source_commit']
             or len(result['arms']) != 20):
         raise ValueError('Primary experiment requires the complete audited hybrid.')
     return selected, result

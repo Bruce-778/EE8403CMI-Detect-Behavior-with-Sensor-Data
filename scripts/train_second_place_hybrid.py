@@ -63,7 +63,7 @@ def make_predictions(model, dataset, reference, device, batch_size):
 def prediction_frame(metadata, logits, labels, fingerprint):
     probability = torch.softmax(torch.from_numpy(logits), dim=1).numpy()
     collapsed = collapse_probabilities(probability, labels)
-    # Upstream inference chooses argmax JOINT class then maps to gesture.
+    # Inference chooses argmax JOINT class then maps to gesture.
     # Marginal 18D probabilities are exported for analysis, not used to change it.
     frame = pd.DataFrame({'sequence_id': metadata.sequence_id.to_numpy(),
         'predicted_gesture': [labels[i][1] for i in logits.argmax(axis=1)],
@@ -103,8 +103,7 @@ def train_one(args, fold, architecture, variant, cache, reference, manifest, met
     total = len(loader) * args.epochs
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: schedule_factor(step, total))
     history = []
-    provenance = {'source_commit': reference.provenance['commit'], 'source_files': reference.provenance['files'],
-        'folds_sha256': manifest.fingerprint, 'fold': fold, 'architecture': architecture, 'variant': variant,
+    provenance = {'folds_sha256': manifest.fingerprint, 'fold': fold, 'architecture': architecture, 'variant': variant,
         'train_sequence_ids': sorted(train.sequence_id), 'train_subjects': sorted(set(train.subject)),
         'validation_sequence_ids': sorted(val.sequence_id), 'validation_subjects': sorted(set(val.subject)),
         'joint_labels': labels, 'seed': 42 + fold, 'epochs': args.epochs, 'batch_size': args.batch_size,
@@ -112,7 +111,7 @@ def train_one(args, fold, architecture, variant, cache, reference, manifest, met
         'runtime': {'torch': str(torch.__version__), 'numpy': str(np.__version__), 'device': args.device},
         'optimizer': 'Adam lr=.001 wd=.0001', 'scheduler': '10% step warmup, cosine',
         'mixup_alpha': .5, 'phase_loss_weight': 1., 'gradient_clip_norm': 1.,
-        'checkpoint_selection': 'last epoch as upstream test.py; no early stopping',
+        'checkpoint_selection': 'last epoch; no early stopping',
         'adaptations': ['fixed project folds', 'train-only joint ontology', 'copy before augmentation',
                         'special-subject correction applied once', 'plain PyTorch training, no external logger'],
         'prediction_rule': 'argmax joint logits -> gesture; marginal gesture probabilities are diagnostic only'}
@@ -191,7 +190,6 @@ def routed_evaluation(args, reference, manifest, metadata, labels, fold):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data-dir', type=Path, default=ROOT / 'data')
-    parser.add_argument('--reference', type=Path, default=ROOT / 'src/cmi_project/vendor/second_place')
     parser.add_argument('--output', type=Path, default=ROOT / 'outputs/second_place/hybrid_imu_group_loss_v1')
     parser.add_argument('--device', choices=['cpu', 'cuda'], default='cuda')
     parser.add_argument('--folds', nargs='+', type=int, default=[0, 1, 2, 3, 4])
@@ -211,7 +209,7 @@ def main():
         raise ValueError('Use a fresh experiment output inside project, outside raw data.')
     torch.set_num_threads(4)
     verify_training_data(args.data_dir.resolve())
-    reference = load_reference(args.reference, ROOT / 'configs/second_place_source.json')
+    reference = load_reference()
     manifest = load_fold_manifest(ROOT / 'configs/folds.csv')
     cache = args.output / 'cache'
     args.output.mkdir(parents=True)
@@ -237,7 +235,7 @@ def main():
             for path in args.output.rglob('*'):
                 if path.is_file() and (cache not in path.parents or path.name in {'metadata.csv', 'provenance.json'}):
                     bundle.write(path, path.relative_to(ROOT).as_posix())
-            for name in ['folds.csv', 'folds.meta.json', 'second_place_source.json', 'data_source_hashes.json']:
+            for name in ['folds.csv', 'folds.meta.json', 'data_source_hashes.json']:
                 bundle.write(ROOT / 'configs' / name, f'configs/{name}')
             if (ROOT / 'data_source_check.json').exists():
                 bundle.write(ROOT / 'data_source_check.json', 'data_source_check.json')

@@ -11,10 +11,10 @@ from .second_place import collapse_probabilities, fit_joint_labels
 
 
 class CausalJointAssignment:
-    """Upstream capacity-one Hungarian decision, returning only the latest row.
+    """Capacity-one Hungarian decision, returning only the latest row.
 
-    The original asserts when a subject exceeds the joint ontology size. We
-    preserve coverage with explicit baseline fallbacks for unsupported prefixes.
+    Asserts when a subject exceeds the joint ontology size are avoided by
+    preserving coverage with explicit baseline fallbacks for unsupported prefixes.
     No future rows, true orientation, phase, or gesture enters this predictor.
     """
     def __init__(self, classes):
@@ -54,7 +54,7 @@ def read_aligned_logits(directory, metadata, fold):
     return pd.Index(ids), logits
 
 
-def check_arm(directory, manifest, metadata, source, *, epochs=50):
+def check_arm(directory, manifest, metadata, source=None, *, epochs=50):
     path = Path(directory)
     provenance = json.loads((path / 'provenance.json').read_text(encoding='utf-8'))
     fold = provenance['fold']
@@ -64,10 +64,11 @@ def check_arm(directory, manifest, metadata, source, *, epochs=50):
                           ('validation_subjects', set(validation.subject))]:
         if provenance.get(key) != sorted(expected):
             raise ValueError(f'Actual training/validation {key} differs from fixed folds.')
-    if (provenance.get('folds_sha256') != manifest.fingerprint or provenance.get('source_commit') != source['commit']
-            or provenance.get('source_files') != source['files'] or provenance.get('epochs') != epochs
-            or provenance.get('checkpoint_selection') != 'last epoch as upstream test.py; no early stopping'):
-        raise ValueError('Source, fold, training budget, or checkpoint rule mismatch.')
+    if (provenance.get('folds_sha256') != manifest.fingerprint or provenance.get('epochs') != epochs
+            or provenance.get('checkpoint_selection') not in {'last epoch; no early stopping', 'last epoch as upstream test.py; no early stopping'}):
+        raise ValueError('Fold, training budget, or checkpoint rule mismatch.')
+    if source is not None and (provenance.get('source_commit') != source['commit'] or provenance.get('source_files') != source['files']):
+        raise ValueError('Source mismatch.')
     labels = [tuple(x) for x in provenance['joint_labels']]
     if labels != fit_joint_labels(metadata, train.sequence_id):
         raise ValueError('Joint ontology differs from training-only labels.')

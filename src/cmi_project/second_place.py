@@ -1,17 +1,9 @@
-"""Pinned upstream models and training-only adapters for a controlled reproduction.
-
-Third-party sources remain outside tracked code. No Lightning, logger, inference
-server or upstream top-level training/test entrypoint executes on import.
-"""
+"""Second-place base architectures, physical feature cache, and fold adapters."""
 from __future__ import annotations
 
-import ast
-import hashlib
-import importlib.util
 import json
 from pathlib import Path
 import random
-import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -19,7 +11,9 @@ import pandas as pd
 import torch
 from torch.utils.data import Dataset
 
+from . import second_place_models
 from .evaluation import ALL_GESTURES
+from .second_place_features import MixupDataset, collate_fn, make_feature_from_np
 
 PHASES = {'Moves hand to target location': 0,
           'Relaxes and moves hand to target location': 0,
@@ -30,46 +24,15 @@ ARCHITECTURES = {'base': ('IMUModel', 'ALLModel'),
                  'deep': ('IMUDeepModel', 'ALLDeepModel')}
 
 
-def source_hash(path):
-    return hashlib.sha256(Path(path).read_bytes().replace(b'\r\n', b'\n')).hexdigest()
-
-
-def load_reference(folder: Path, source_manifest: Path):
-    folder = Path(folder)
-    provenance = json.loads(Path(source_manifest).read_text(encoding='utf-8'))
-    for name, expected in provenance['files'].items():
-        if source_hash(folder / name) != expected:
-            raise ValueError(f'Pinned upstream source mismatch: {name}')
-
-    def module(name, file):
-        spec = importlib.util.spec_from_file_location(name, folder / file)
-        result = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(result)
-        return result
-
-    # model.py uses an absolute import; do not leave that alias in our runtime.
-    prior = sys.modules.get('masked_batchnorm')
-    try:
-        sys.modules['masked_batchnorm'] = module('_cmi_reference_bn', 'masked_batchnorm.py')
-        models = module('_cmi_reference_models', 'model.py')
-    finally:
-        if prior is None:
-            sys.modules.pop('masked_batchnorm', None)
-        else:
-            sys.modules['masked_batchnorm'] = prior
-    utils = module('_cmi_reference_utils', 'utils.py')
-    wanted = {'make_feature_from_np', 'MixupDataset', 'collate_fn'}
-    tree = ast.parse((folder / 'train.py').read_text(encoding='utf-8'))
-    selected = [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name in wanted]
-    if {node.name for node in selected} != wanted:
-        raise ValueError('Pinned upstream entrypoints are incomplete.')
-    namespace = {'np': np, 'torch': torch, 'random': random,
-                 'GestureDataset': Dataset, 'Dataset': Dataset,
-                 'quaternion_to_6d_rotation': utils.quaternion_to_6d_rotation,
-                 'calculate_angular_velocity_from_quat': utils.calculate_angular_velocity_from_quat,
-                 'remove_gravity_from_acc': utils.remove_gravity_from_acc}
-    exec(compile(ast.Module(body=selected, type_ignores=[]), str(folder / 'train.py'), 'exec'), namespace)
-    return SimpleNamespace(models=models, provenance=provenance, **{name: namespace[name] for name in wanted})
+def load_reference(folder: Path | None = None, source_manifest: Path | None = None):
+    """Return internal second-place model, feature, Mixup, and collate callables."""
+    del folder, source_manifest
+    return SimpleNamespace(
+        models=second_place_models,
+        make_feature_from_np=make_feature_from_np,
+        MixupDataset=MixupDataset,
+        collate_fn=collate_fn,
+    )
 
 
 def fit_joint_labels(metadata: pd.DataFrame, train_ids):
@@ -92,7 +55,7 @@ def collapse_probabilities(joint_probability, labels):
 
 
 def build_cache(data_dir, cache, manifest, reference):
-    """Stream raw sequences; compute upstream features BEFORE tail cropping."""
+    """Stream raw sequences; compute physical features BEFORE tail cropping."""
     cache = Path(cache)
     if cache.exists():
         raise ValueError('Use a fresh reference cache; never silently reuse changed inputs.')
@@ -163,8 +126,7 @@ def build_cache(data_dir, cache, manifest, reference):
     np.save(cache / 'offsets.npy', offsets)
     pd.DataFrame(metadata).to_csv(cache / 'metadata.csv', index=False)
     (cache / 'provenance.json').write_text(json.dumps({'folds_sha256': manifest.fingerprint,
-        'source_commit': reference.provenance['commit'], 'source_files': reference.provenance['files'],
-        'protocol': 'raw upstream 15D IMU and 320D ToF, no learned scaler, fixed published length 200; right padding',
+        'protocol': 'raw 15D IMU and 320D ToF, no learned scaler, fixed length 200; right padding',
         'sequences': len(samples)}, indent=2), encoding='utf-8')
 
 
@@ -188,7 +150,7 @@ class ReferenceDataset(Dataset):
     def __getitem__(self, index):
         index = self.indices[index]
         a, b = self.offsets[index:index + 2]
-        # Copy BEFORE any dropout/zeroing; avoid upstream cache mutation bug.
+        # Copy BEFORE any dropout/zeroing; avoid cache mutation.
         x = np.array(self.features[a:b, :335 if self.use_tof else 15], copy=True)
         if self.rotation_zero:
             x[:, 3:15] = 0
