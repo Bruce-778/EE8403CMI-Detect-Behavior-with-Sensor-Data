@@ -1,4 +1,4 @@
-"""Second-place base architectures, physical feature cache, and fold adapters."""
+"""Load the sensor models and prepare features and joint labels for each fold."""
 from __future__ import annotations
 
 import json

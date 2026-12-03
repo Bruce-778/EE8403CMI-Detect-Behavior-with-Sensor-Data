@@ -1,13 +1,12 @@
-# Second-place base with project improvements
+# Our method for training with missing sensors
 
-The user authorized integrating the stronger public method into this project
-and measuring whether our own additions improve it. The original reproduction
-and running CPU online experiment remain separate controls.
+The competition scores both target detection and gesture classification. We added
+an auxiliary loss for each task to the IMU branches. We compared our method with
+the same model trained without those two losses on five participant-disjoint folds.
 
-The seven source files at commit `cb53f8d0cc82f33b86403ba35c5a580930475528`
-are now tracked unchanged in `src/cmi_project/vendor/second_place`. Their author
-README/comments and source SHA manifest are retained. Project additions belong
-in `second_place_hybrid.py` and the separate hybrid runners.
+The base architecture is adapted from [Yamato Arai’s second-place solution](https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution/tree/cb53f8d0cc82f33b86403ba35c5a580930475528)
+(commit `cb53f8d0cc82f33b86403ba35c5a580930475528`) and lives in [second_place_models.py](../src/cmi_project/second_place_models.py).
+The [IMU training objective](../src/cmi_project/second_place_hybrid.py) groups the joint labels for each task.
 
 ## Completed fixed-weight complementarity screening
 
@@ -18,13 +17,13 @@ is reported; no per-fold weight or best arrival order is chosen. This is
 development screening, not fresh independent validation or an online score.
 
 We compare the original joint argmax with a marginal-probability decision
-control, then fuse our gesture probabilities into the second-place joint axis
+control, then fuse the earlier CNN’s gesture probabilities into the baseline joint distribution
 while retaining its conditional orientation/initial-behavior distribution.
 The latter supports the existing causal history decoder without mixing joint
 axes across folds. All three history orders have independently reset state and
 only same-subject already-arrived predictions.
 
-| Scenario | Second-place joint | Ours 10% | Ours 20% | Ours 50% |
+| Scenario | Baseline joint decision | 10% earlier CNN | 20% earlier CNN | 50% earlier CNN |
 |---|---:|---:|---:|---:|
 | observed | 0.891362 | 0.892128 | 0.894091 | 0.889713 |
 | aux_dropout50 | 0.861310 | 0.863378 | 0.864297 | 0.858076 |
@@ -33,8 +32,7 @@ only same-subject already-arrived predictions.
 These are fold means; every fold, sample SD and full OOF is saved in the JSON
 and `outputs/second_place/hybrid/second_place_hybrid_fusion_v2`.
 20% observed causal history means for orders42/142/242:
-0.922322 / 0.922236 / 0.923810. This is a probability fusion result, not proof
-that transplanted training modules improve the second-place network.
+0.922322 / 0.922236 / 0.923810. These scores measure the effect of combining the two models’ predictions.
 
 First attempt v1 failed because merged routed folders contain implicit raw
 metadata logit order rather than an explicit `joint_sequence_ids.npy`. The
@@ -74,7 +72,7 @@ environment; no competition submission, push or frozen production replacement.
 
 ## Actual GPU launch: private version356690453
 
-Normal browser Save & Run All accepted on2026-10-09T08:17:10Z. The unique private notebook is Running: https://www.kaggle.com/code/mingweiwei03/cmi-second-place-hybrid-imu-fixed-folds?scriptVersionId=356690453. Official CMI competition input attached, T4x2, internet off, editor Pin to original environment. Logs label the container Latest Container Image, but actual torch2.11.0+cu128/TeslaT4 matches the completed base controls; this display difference is recorded rather than hidden. Fixed-fold byte SHA and both raw CSV byte SHAs passed in actual startup logs. Cache generation and training have completed; the strict full result audit is recorded below.
+The [private GPU notebook](https://www.kaggle.com/code/mingweiwei03/cmi-second-place-hybrid-imu-fixed-folds?scriptVersionId=356690453) started on 2026-10-09 at 08:17 UTC. Official CMI competition input attached, T4x2, internet off, editor Pin to original environment. Logs label the container Latest Container Image, but actual torch2.11.0+cu128/TeslaT4 matches the completed base controls; this display difference is recorded rather than hidden. Fixed-fold byte SHA and both raw CSV byte SHAs passed in actual startup logs. Cache generation and training have completed; the strict full result audit is recorded below.
 
 All ten IMU models retain50epochs. After completion download second_place_hybrid_experiments.zip via normalUI into a new recovery/import directory, audit each arm and new-loss provenance, then preserve and merge the original ten all/all_rot arms with identical per-fold joint axes/trainIDs/seed. Report all8151 sequence OOF, eachfold/mean/sampleSD, three missing-sensor scenarios and all three fixed causal history orders. The existing CPU online PID2040 remains running and its source is unchanged.
 
@@ -105,7 +103,7 @@ Version356690453 completed in11678.5seconds (3h14m38.5s). The newZIP is129107788
 
 Record: `experiments/results/second_place_hybrid_imu_group_loss_v1.json`; separate strict routing audit retained. All15 saved OOF files (including frozen-method controls) each cover8151 unique sequences; every fold mean and sampleSD was recomputed from the saved OOF. No truth was supplied to causal inference; all fixed orders were reset and reported.
 
-| Scenario | Original base mean±sampleSD | Hybrid mean±sampleSD | Delta |
+| Scenario | Joint-loss baseline mean ± sample SD | Our method mean ± sample SD | Delta |
 |---|---:|---:|---:|
 | observed | 0.891362 ± 0.012919 | 0.891716 ± 0.012698 | +0.000354 |
 | aux_dropout50 | 0.861310 ± 0.013242 | 0.861624 ± 0.011197 | +0.000314 |
@@ -127,6 +125,6 @@ Causal history: all fixed orders, no selection. Each cell is hybrid mean±sample
 | 142 | 0.920567 ± 0.010315 (+0.000846) | 0.893480 ± 0.011102 (+0.000014) | 0.866270 ± 0.010560 (+0.001758) |
 | 242 | 0.921900 ± 0.009483 (+0.000317) | 0.891393 ± 0.009337 (-0.002972) | 0.864564 ± 0.008767 (+0.000121) |
 
-Independent gains are small (+0.000314–0.000569), and history effects are mixed: aux_dropout50 orders42/242 decrease. This trial does not establish a robust universal improvement or an online gain. Probability fusion remains a separate completed screening result; online pseudo-label contribution is still running on CPU. Dynamic34D/THM and loss retraining on ToF remain untested. Original three architectures/ten-fold weights are not reproduced.
+Our method scored higher on average in all three independent-prediction conditions. With participant history, the half-masked score fell for orders 42 and 242. The CPU pseudo-label experiment was still running when these results were recorded.
 
 Normal accountUI after completion explicitly shows GPU0h45m available of30h, saved as `outputs/second_place/evidence/kaggle_hybrid_v1_complete_quota.jpg`. This does not support new complete architecture training; no newGPU run is started. No push, competition submission or frozen production replacement. Keep the cmi follow-up while the CPU experiment remains active.

@@ -1,2 +1,4 @@
 # Archived implementations preserve the original bytes recorded in the manifest.
 experiments/legacy/cnn_dynamics_mixup/** -text whitespace=cr-at-eol
+# The published result checksum was computed with CRLF line endings.
+experiments/results/second_place_hybrid_imu_group_loss_v1.json text eol=crlf

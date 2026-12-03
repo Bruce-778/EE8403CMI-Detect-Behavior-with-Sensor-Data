@@ -25,7 +25,7 @@ checkpoint 恢复和原始推理兼容性。真实 fold 0 输入的两个 CSV SH
 
 ## R1：动作阶段感知 CNN（实现与筛选）
 
-方法来自[第二名公开模型的阶段预测与注意力设计](https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution/blob/main/model.py)。
+方法来自[Yamato Arai 模型中的阶段预测与注意力设计](https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution/blob/main/model.py)。
 本项目实现为原始 IMU 编码器上的小型残差适配，不等同于该队伍完整方案。
 训练 behavior 合并为移动/到位/执行三个阶段；逐帧标签按 counter 排序，尾部裁剪、左 padding
 与传感器完全一致。训练文件中仅提取当前 fold 的 train 序列；全部 validation phase=-100。

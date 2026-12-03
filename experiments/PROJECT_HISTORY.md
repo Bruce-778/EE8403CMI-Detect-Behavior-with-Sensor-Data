@@ -183,7 +183,7 @@ v1 首次 CPU 训练的 **fold 0 预览**（6,524 条训练序列 / 1,627 条验
 | Model A：IMU-only 1D CNN | 0.72278 | 0.96711 | 0.47845 | 28 |
 | Model B：多传感器 1D CNN | **0.81152** | **0.97935** | **0.64370** | 38 |
 
-Model A 在第 38 轮 early stop；Model B 运行到 45 轮上限，最终都恢复最佳 checkpoint。Model B 相比 Model A 的 CMI 分数提高 0.08875，主要来自目标手势细分类改善。结果和曲线见 `outputs/experiments/cnn_v1/report.html`。上述配置是 v1 首轮配置，并非搜索得到的全局最优超参数。
+Model A 在第 38 轮 early stop；Model B 运行到 45 轮上限，最终都恢复最佳 checkpoint。Model B 在这一折的 CMI 分数比 Model A 高 0.08875。结果和曲线见 `outputs/experiments/cnn_v1/report.html`。上述配置是 v1 首轮配置，并非搜索得到的全局最优超参数。
 
 运行全部检查：
 

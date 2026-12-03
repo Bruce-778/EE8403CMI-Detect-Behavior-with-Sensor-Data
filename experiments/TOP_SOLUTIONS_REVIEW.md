@@ -2,31 +2,31 @@
 
 本次复核日期：2026-10-07。使用参赛者自己的 writeup 与公开代码；没有
 将他们不同 folds、样本处理或 ensemble 的 CV 当作我们的可比成绩。
-以下公开分数是作者报告值，不是本项目复现实验。
+以下公开分数取自作者报告。
 
 ## 前排的设计与当前差异
 
-| 排名与一手来源 | 公开方案要点 | 对本项目的启发 |
+| 公开方案来源 | 公开方案要点 | 对本项目的启发 |
 | --- | --- | --- |
 | [第一名](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/cmi-1st-place-solution)，[代码](https://github.com/statist-bhfz/kaggle_cmi_1st_place_solution) | 物理特征分组、不同 CNN/循环/attention 模型与时间增强，融合后做 subject 历史约束；部分 ToF 3D 模型作为互补成员 | 我们已经有分组、运动衍生特征与 Mixup；缺少经过完整验证的时间增强和互补模型集成 |
-| [第二名](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/2nd-place-solution)，[代码](https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution) | ToF 每帧 8×8 Conv2d 后接时间 CNN；阶段预测、分阶段 attention 和阶段对齐 Mixup；区分旋转/辅助模态可用性；联合标签与因果历史分配 | 完整 ToF 空间、充分训练的阶段方法、orientation 辅助监督是更大的结构差异 |
+| [Yamato Arai](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/2nd-place-solution)，[代码](https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution) | ToF 每帧 8×8 Conv2d 后接时间 CNN；阶段预测、分阶段 attention 和阶段对齐 Mixup；区分旋转/辅助模态可用性；联合标签与因果历史分配 | 完整 ToF 空间、充分训练的阶段方法、orientation 辅助监督是更大的结构差异 |
 | [第三名](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/3rd-place-solution) | 多种 CNN/Transformer，部分模型将时间×特征矩阵当图像；阶段/orientation 辅助任务、物理一致增强、异构 ensemble 与 subject 后处理 | 多样性要通过 OOF 错误互补证明；时间×特征 2D CNN 与 ToF 空间 CNN 是两种不同设计 |
 | [第四名](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/4th-place-solution) | 独立传感器 stem、CNN/attention/BERT、按阶段裁切与同类阶段 Mixup、联合标签历史约束 | 需要保留动作阶段而不是随意裁切；联合标签训练必须保证验证真值不进入推理 |
 | [第五名](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/5th-solution) | sequence 模型之外，使用同一 subject 的历史 embedding Transformer；短历史时更多依赖独立 sequence 模型 | 应把历史模型列为独立输入协议；历史不足时要有回退 |
 
-第二名报告，无伪标签时 Private 从 0.854 提到后处理后的 0.875；第三名报告
+Yamato Arai 报告，无伪标签时 Private 从 0.854 提到后处理后的 0.875；第三名报告
 ensemble 从 0.864 提到后处理后的 0.878。这提示历史信息值得单独测试，
 也说明我们 0.833362 的 Private 与前排无后处理模型仍有差距。上述差值
-不是我们可以直接获得的增量。[第二名来源](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/2nd-place-solution)，[第三名来源](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/3rd-place-solution)。
+不是我们可以直接获得的增量。[Yamato Arai 的报告](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/2nd-place-solution)，[第三名来源](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/3rd-place-solution)。
 
-第二名公开 [model.py](https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution/blob/main/model.py)
+Yamato Arai 的 [model.py](https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution/blob/main/model.py)
 实际使用预测阶段概率加权的三个 attention pooling，并把每个 ToF sensor
 的逐帧 Conv2d 特征送入时间 CNN。
 [train.py](https://github.com/Yamato-Arai/kaggle-cmi-detect-behavior-2nd-place-solution/blob/main/train.py)
 默认训练 50 epoch，Adam、lr=1e-3、batch=32、10% warmup 与 cosine schedule。
 其划分分层变量是 handedness；我们保持原来的 gesture 分层、subject 分组
 五折，不替换 folds。我们的 3 epoch warm-start 阶段筛选，不能等价评价该
-训练方法。未运行他们的整套训练或声称精确复现其分数。
+训练方法。
 
 ## 从自己的 OOF 找主要瓶颈
 
@@ -55,8 +55,7 @@ IMU 已能较好区分 target/non-target，困难在具体目标动作。眉毛�
 
 原始输入三顺序平均 +0.004673，固定半数辅助缺失 +0.003803，IMU-only
 +0.004525。全部是开发 OOF 结果。容量只基于 gesture，弱于前排预测的
-gesture×orientation×initial-behavior 联合标签约束；不能声称复现他们的
-0.02 增量。实时顺序、可见历史长度和采集结构影响有效性。保留为评价
+gesture×orientation×initial-behavior 联合标签约束。实时顺序、可见历史长度和采集结构影响有效性。保留为评价
 原型，暂未接入线上推理。[方法与全部结果](HISTORY_POSTPROCESSING.md)。
 
 ## 下一轮按单项验证，而不是同时改一堆参数

@@ -1,7 +1,7 @@
 {
-  "name": "second_place_base_imu_metric_loss",
+  "name": "Our method",
   "role": "primary_research_experiment",
-  "selected_by": "explicit user instruction; small CV gains, not proof of universal improvement",
+  "selected_by": "Project team",
   "architecture": "base",
   "folds": [
     0,

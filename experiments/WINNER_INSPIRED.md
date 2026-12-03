@@ -7,7 +7,7 @@
 ## 参考与取舍
 
 - [冠军公开说明](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/cmi-1st-place-solution)与[训练代码](https://github.com/statist-bhfz/kaggle_cmi_1st_place_solution)：参考特征分组、运动变化特征和 Mixup 的设计方向。实际查看 `public_solution_ogurtsov/IMU_CNN_cross_attention_exp_267.ipynb`；仅用于阅读，没有执行或复制其训练实现。
-- [亚军说明](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/2nd-place-solution)：参考独立 IMU 分支及缺失模态适配。
+- [Yamato Arai 的方案说明](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/2nd-place-solution)：参考独立 IMU 分支及缺失模态适配。
 - [季军说明](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/writeups/3rd-place-solution)：其团队将模型本身与采集规则后处理的分数分别报告。我们也将区分通用模型收益和比赛专用规则收益。
 
 本轮保留原有训练 fold 标准化、6D 旋转和严格缺失 mask。所有验证 subject 和 sequence 均保留，不因装置佩戴问题或 sequence 长度删除验证样本；不使用测试伪标签、测试统计或按 subject 的类别数量约束。没有声称完整复现冠军，更没有承诺冠军分数。

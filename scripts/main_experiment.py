@@ -1,4 +1,4 @@
-"""Primary experiment: second-place base with IMU metric-group auxiliary losses."""
+"""Our method trains the IMU branches to predict both gesture group and target status."""
 import argparse
 import hashlib
 import json
@@ -45,13 +45,13 @@ def verify_selection(selected, result):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest='action')
-    status = actions.add_parser('status', help='Show the selected audited results; never starts training.')
+    status = actions.add_parser('status', help='Show five-fold validation scores.')
     status.add_argument('--verify', action='store_true', help='Verify all selected copied artifact and OOF bytes.')
-    train = actions.add_parser('train', help='Explicitly retrain all ten IMU arms; original ToF reuse is separate.')
+    train = actions.add_parser('train', help='Train both IMU branches on all five folds.')
     train.add_argument('--output', type=Path, required=True)
     train.add_argument('--data-dir', type=Path, default=ROOT / 'data')
     train.add_argument('--device', choices=['cpu', 'cuda'], default='cuda')
-    export = actions.add_parser('export', help='Export a fresh offline training notebook; does not launch it.')
+    export = actions.add_parser('export', help='Write an offline training notebook.')
     export.add_argument('--run-name', required=True)
     export.add_argument('--notebook-name', required=True)
     args = parser.parse_args()
@@ -59,7 +59,7 @@ def main():
     if args.action in (None, 'status'):
         if getattr(args, 'verify', False):
             verify_selection(selected, result)
-        print(selected['name'], '(fixed development CV; online score not measured)')
+        print(selected['name'], '(five-fold validation, mean +/- sample SD)')
         for scenario in ('observed', 'aux_dropout50', 'imu_only'):
             values = result['scenarios'][scenario]['new']
             print(f"{scenario}: {values['fold_mean']['score']:.6f} +/- {values['fold_std']['score']:.6f}")

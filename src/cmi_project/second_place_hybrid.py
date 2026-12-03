@@ -1,4 +1,4 @@
-"""Project-owned grouped-metric losses and model loader."""
+"""Auxiliary IMU losses for gesture classification and target detection."""
 from pathlib import Path
 
 import torch
@@ -14,11 +14,10 @@ def load_project_reference(root=None):
 
 
 class JointMetricLoss(nn.Module):
-    """Joint soft CE plus our official nine-class/binary auxiliary objectives.
+    """Train on the nine scoring groups and target status alongside the joint label.
 
-    The joint ontology comes only from training IDs. Soft targets retain the
-    original phase-wise Mixup; phase CE remains in the training runner. No extra
-    label smoothing, checkpoint selection or inference decision rule changes.
+    Sum the joint Mixup target probabilities within each scoring group so that
+    both auxiliary tasks use the same soft labels. The runner adds phase loss.
     """
     def __init__(self, joint_labels, macro_weight=.5, binary_weight=.1):
         super().__init__()

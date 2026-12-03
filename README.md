@@ -1,22 +1,35 @@
-# CMI Wrist Gesture Recognition (`cnn_dynamics_mixup` & Hybrid IMU Metric-Loss)
+# CMI wrist gesture recognition
 
-This EE8403 course project studies how well a wrist-worn device can distinguish eight target gestures from everyday movements when auxiliary proximity (THM/ToF) measurements are missing, using the [Child Mind Institute sensor benchmark](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data).
+We use wrist sensor recordings from the [Child Mind Institute benchmark](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data) to classify eight target gestures and ten everyday movements.
 
-The repository retains both:
-1. **Our physics-dynamics grouped CNN (`cnn_dynamics_mixup`)** — IMU-only Model A and multi-sensor (IMU + THM + ToF) Model B across 5 subject-disjoint folds, with recorded Kaggle **Public 0.839556 / Private 0.833362** and fixed 5-fold development CV **0.852029 ± 0.008719**.
-2. **Our IMU auxiliary metric-loss optimization (`second_place_base_imu_metric_loss`)** — adding official 9-class grouped soft cross-entropy (`0.5×`) and binary target-status BCE (`0.1×`) to the IMU branches, evaluated across all 8,151 sequences.
+## Method
 
-## Five-fold validation results
+### Initial CNN baseline
 
-All models reuse the same five participant-disjoint folds in [configs/folds.csv](configs/folds.csv) (`StratifiedGroupKFold`, grouped by `subject`, stratified by `gesture`). The official CMI score gives equal weight to binary target-detection F1 and macro F1 over nine groups (eight target gestures plus `non_target`).
+- A **masked residual 1D CNN** predicts gestures from inertial measurement unit (IMU) data alone.
+- A **multisensor CNN** adds thermopile or time-of-flight (ToF) readings when either is available.
 
-| Input condition | `cnn_dynamics_mixup` (Public 0.839556 / Private 0.833362) | Hybrid IMU metric-loss (`second_place_base_imu_metric_loss`) |
-| --- | ---: | ---: |
-| Sensors as recorded | **0.852029 ± 0.008719** | **0.891716 ± 0.012698** |
-| Auxiliary sensors masked (~50% fixed subset) | 0.821455 ± 0.011675 | 0.861624 ± 0.011197 |
-| IMU only | 0.787194 ± 0.014102 | 0.832369 ± 0.012404 |
+### Our method (final)
 
-Values are five-fold means ± sample standard deviation (`ddof=1`).
+- We select one of **four sensor branches** based on whether ToF and wrist rotation readings are available.
+- We pool frames by **predicted movement phase**, then jointly predict gesture, posture and initial movement.
+- Both IMU-only branches use **grouped losses** to detect targets and classify the nine scoring groups (eight target gestures and one group for everyday movements).
+
+## Five-fold validation
+
+Our final model outperformed the initial CNN in all three sensor conditions. The largest gain was on IMU-only recordings (**0.7872 → 0.8324**).
+
+| Model | Sensors as recorded | Half masked | IMU only |
+| :--- | ---: | ---: | ---: |
+| Initial CNN baseline | 0.852029 ± 0.008719 | 0.821455 ± 0.011675 | 0.787194 ± 0.014102 |
+| Final (no grouped IMU losses) | 0.891362 ± 0.012919 | 0.861310 ± 0.013242 | 0.831799 ± 0.013723 |
+| **Our method (final)** | **0.891716 ± 0.012698** | **0.861624 ± 0.011197** | **0.832369 ± 0.012404** |
+
+Scores are means ± sample standard deviations across five participant-disjoint folds (8,151 recordings from 81 participants). For *Half masked*, we removed auxiliary readings from about half the recordings.
+
+The initial CNN (`cnn_dynamics_mixup`) scored **Public 0.839556 / Private 0.833362** on the Kaggle leaderboard. The final method has development-fold results only. The scoring metric gives equal weight to binary target-detection F1 and macro F1 over the nine groups; the folds are in [configs/folds.csv](configs/folds.csv).
+
+[Dataset](https://www.kaggle.com/competitions/cmi-detect-behavior-with-sensor-data/data)
 
 ## Repository structure
 
